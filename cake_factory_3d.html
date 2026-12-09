@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>مصنع الكيك 3D — Cake Factory 3D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #191311;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #fff6ec;
+  }
+  #game-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .top-row {
+    position: fixed;
+    top: 16px;
+    left: 18px;
+    right: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .card {
+    background: rgba(34, 21, 18, 0.84);
+    border: 1px solid rgba(255, 204, 153, 0.25);
+    backdrop-filter: blur(8px);
+    border-radius: 14px;
+    padding: 12px 16px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+  .stats {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .stat-val {
+    color: #ffd166;
+    font-size: 18px;
+  }
+  .order-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    box-shadow: 0 0 10px rgba(0,0,0,0.4);
+  }
+  .order-title {
+    font-size: 13px;
+    color: #f3c8a5;
+    margin-bottom: 2px;
+  }
+  .order-spec {
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+  }
+  #controls-bar {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: auto;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    background: rgba(34, 21, 18, 0.88);
+    border: 1px solid rgba(255, 204, 153, 0.28);
+    border-radius: 16px;
+    padding: 10px 14px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.55);
+  }
+  button.action-btn {
+    background: #4e2b23;
+    color: #fff5e8;
+    border: 1px solid rgba(255, 214, 170, 0.28);
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.1s ease, background 0.15s ease;
+  }
+  button.action-btn:hover {
+    background: #6b3b30;
+    transform: translateY(-1px);
+  }
+  button.action-btn.primary {
+    background: linear-gradient(135deg, #e76f51, #d64550);
+    border-color: rgba(255,255,255,0.3);
+  }
+  button.action-btn.primary:hover {
+    filter: brightness(1.08);
+  }
+  #toast {
+    position: fixed;
+    top: 86px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(28, 16, 14, 0.92);
+    border: 1px solid rgba(255, 215, 130, 0.5);
+    color: #ffe8b3;
+    padding: 10px 20px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  }
+  #toast.show { opacity: 1; }
+  .hint-corner {
+    position: fixed;
+    bottom: 78px;
+    right: 18px;
+    background: rgba(25, 16, 14, 0.72);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #e6c8ae;
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="hud">
+    <div class="top-row">
+      <div class="card stats">
+        <div>💰 الأرباح: <span id="score-val" class="stat-val">0</span></div>
+        <div>🍰 الكيكات المسلمة: <span id="served-val" class="stat-val">0</span></div>
+        <div>⏱️ الوقت: <span id="time-val" class="stat-val">120</span>ث</div>
+      </div>
+
+      <div class="card order-box">
+        <div id="order-swatch" class="swatch" style="background:#ff85a1;"></div>
+        <div>
+          <div class="order-title">الطلب الحالي للعميل</div>
+          <div id="order-spec" class="order-spec">طبقة واحدة • كريمة فراولة • كرز</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast"></div>
+    <div class="hint-corner">اسحب بالماوس لتدوير الكاميرا 3D • عجلة الماوس للتقريب/الإبعاد</div>
+
+    <div id="controls-bar">
+      <button id="btn-cake" class="action-btn">🎂 قاعدة كيك جديدة</button>
+      <button id="btn-layer" class="action-btn">➕ إضافة طبقة</button>
+      <button id="btn-frost" class="action-btn">🎨 تغيير الكريمة</button>
+      <button id="btn-top" class="action-btn">🍒 إضافة زينة</button>
+      <button id="btn-bake" class="action-btn">🔥 خبز في الفرن</button>
+      <button id="btn-serve" class="action-btn primary">📦 تسليم الطلب</button>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const canvas = document.getElementById('game-canvas');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x211714);
+    scene.fog = new THREE.FogExp2(0x211714, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 100);
+    let camYaw = 0.45;
+    let camPitch = 0.42;
+    let camDist = 11.5;
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight(0xfff1dc, 0x3d231a, 0.9);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.8);
+    keyLight.position.set(7, 12, 8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    scene.add(keyLight);
+
+    const ovenGlow = new THREE.PointLight(0xff6b2b, 1.4, 7);
+    ovenGlow.position.set(-4.6, 1.4, -2.5);
+    scene.add(ovenGlow);
+
+    // Factory Floor & Table
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(36, 36),
+      new THREE.MeshStandardMaterial({ color: 0x2c1e1a, roughness: 0.85 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const counterTop = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 0.35, 4.6),
+      new THREE.MeshStandardMaterial({ color: 0xd9cbb8, roughness: 0.45, metalness: 0.05 })
+    );
+    counterTop.position.set(0, 1.35, 0);
+    counterTop.castShadow = true;
+    counterTop.receiveShadow = true;
+    scene.add(counterTop);
+
+    const counterLegs = new THREE.Mesh(
+      new THREE.BoxGeometry(6.6, 1.2, 4.0),
+      new THREE.MeshStandardMaterial({ color: 0x4a312b, roughness: 0.7 })
+    );
+    counterLegs.position.set(0, 0.6, 0);
+    counterLegs.castShadow = true;
+    counterLegs.receiveShadow = true;
+    scene.add(counterLegs);
+
+    // Conveyor belt along back/side
+    const beltGroup = new THREE.Group();
+    beltGroup.position.set(0, 1.54, -1.55);
+    const beltFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(6.4, 0.16, 0.95),
+      new THREE.MeshStandardMaterial({ color: 0x5c6770, metalness: 0.5, roughness: 0.4 })
+    );
+    beltFrame.castShadow = true;
+    beltGroup.add(beltFrame);
+
+    const beltStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(6.2, 0.04, 0.78),
+      new THREE.MeshStandardMaterial({ color: 0x222629, roughness: 0.9 })
+    );
+    beltStrip.position.y = 0.09;
+    beltGroup.add(beltStrip);
+    scene.add(beltGroup);
+
+    // 3D Oven on the left
+    const ovenGroup = new THREE.Group();
+    ovenGroup.position.set(-4.6, 0, -1.2);
+    const ovenBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 2.3, 2.1),
+      new THREE.MeshStandardMaterial({ color: 0x8d99ae, metalness: 0.45, roughness: 0.35 })
+    );
+    ovenBody.position.y = 1.15;
+    ovenBody.castShadow = true;
+    ovenGroup.add(ovenBody);
+
+    const ovenWindow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 0.85, 0.12),
+      new THREE.MeshStandardMaterial({
+        color: 0xff7b29,
+        emissive: 0xb83700,
+        roughness: 0.2
+      })
+    );
+    ovenWindow.position.set(0, 1.2, 1.06);
+    ovenGroup.add(ovenWindow);
+    scene.add(ovenGroup);
+
+    // Cake options
+    const FROSTINGS = [
+      { name: 'كريمة فراولة', hex: 0xff85a1, css: '#ff85a1' },
+      { name: 'شوكولاتة داكنة', hex: 0x5c3317, css: '#5c3317' },
+      { name: 'فانيلا ذهبية', hex: 0xffe599, css: '#ffe599' },
+      { name: 'نعناع أخضر', hex: 0x74c69d, css: '#74c69d' }
+    ];
+
+    const TOPPINGS = [
+      { name: 'كرز', emoji: '🍒' },
+      { name: 'فراولة', emoji: '🍓' },
+      { name: 'شموع', emoji: '🕯️' }
+    ];
+
+    // Cake 3D Assembly
+    const cakeRoot = new THREE.Group();
+    cakeRoot.position.set(0.4, 1.54, 0.35);
+    scene.add(cakeRoot);
+
+    const cakeLayersGroup = new THREE.Group();
+    const cakeToppingsGroup = new THREE.Group();
+    cakeRoot.add(cakeLayersGroup, cakeToppingsGroup);
+
+    let state = {
+      hasCake: true,
+      layers: 1,
+      frostIndex: 0,
+      topIndex: 0,
+      baked: false,
+      score: 0,
+      served: 0,
+      timeLeft: 120,
+      order: { layers: 1, frostIndex: 0, topIndex: 0 }
+    };
+
+    function generateOrder() {
+      state.order = {
+        layers: 1 + Math.floor(Math.random() * 3),
+        frostIndex: Math.floor(Math.random() * FROSTINGS.length),
+        topIndex: Math.floor(Math.random() * TOPPINGS.length)
+      };
+      const fr = FROSTINGS[state.order.frostIndex];
+      const tp = TOPPINGS[state.order.topIndex];
+      document.getElementById('order-swatch').style.background = fr.css;
+      const layerLabel = state.order.layers === 1 ? 'طبقة واحدة' : `${state.order.layers} طبقات`;
+      document.getElementById('order-spec').textContent = `${layerLabel} • ${fr.name} • ${tp.name}`;
+    }
+
+    function rebuildCakeMesh() {
+      cakeLayersGroup.clear();
+      cakeToppingsGroup.clear();
+      if (!state.hasCake) return;
+
+      const frost = FROSTINGS[state.frostIndex];
+      const spongeHex = state.baked ? 0xd49a5a : 0xf2d6a2;
+      const layerH = 0.34;
+      const baseRadius = 1.05;
+
+      for (let i = 0; i < state.layers; i++) {
+        const radius = baseRadius - i * 0.14;
+        const y = i * (layerH + 0.06) + layerH / 2;
+
+        const sponge = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius, radius * 1.03, layerH, 28),
+          new THREE.MeshStandardMaterial({ color: spongeHex, roughness: 0.7 })
+        );
+        sponge.position.y = y;
+        sponge.castShadow = true;
+        sponge.receiveShadow = true;
+        cakeLayersGroup.add(sponge);
+
+        const icing = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius * 1.03, radius * 1.05, 0.08, 28),
+          new THREE.MeshStandardMaterial({ color: frost.hex, roughness: 0.35 })
+        );
+        icing.position.y = y + layerH / 2 + 0.02;
+        icing.castShadow = true;
+        cakeLayersGroup.add(icing);
+      }
+
+      const topY = state.layers * (layerH + 0.06) + 0.05;
+      const topRadius = Math.max(0.45, baseRadius - (state.layers - 1) * 0.14);
+      const count = 5;
+
+      for (let k = 0; k < count; k++) {
+        const angle = (k / count) * Math.PI * 2;
+        const r = k === 0 && state.topIndex !== 2 ? 0 : topRadius * 0.52;
+        const tx = Math.cos(angle) * r;
+        const tz = Math.sin(angle) * r;
+
+        if (state.topIndex === 0) {
+          // Cherry
+          const cherry = new THREE.Mesh(
+            new THREE.SphereGeometry(0.11, 14, 14),
+            new THREE.MeshStandardMaterial({ color: 0xd90429, roughness: 0.25 })
+          );
+          cherry.position.set(tx, topY + 0.08, tz);
+          cherry.castShadow = true;
+          cakeToppingsGroup.add(cherry);
+        } else if (state.topIndex === 1) {
+          // Strawberry cone
+          const berry = new THREE.Mesh(
+            new THREE.ConeGeometry(0.12, 0.22, 12),
+            new THREE.MeshStandardMaterial({ color: 0xef233c, roughness: 0.35 })
+          );
+          berry.position.set(tx, topY + 0.11, tz);
+          berry.castShadow = true;
+          cakeToppingsGroup.add(berry);
+        } else {
+          // Candle
+          const candle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.045, 0.045, 0.32, 12),
+            new THREE.MeshStandardMaterial({ color: 0x48cae4, roughness: 0.4 })
+          );
+          candle.position.set(tx, topY + 0.16, tz);
+          candle.castShadow = true;
+
+          const flame = new THREE.Mesh(
+            new THREE.SphereGeometry(0.055, 10, 10),
+            new THREE.MeshBasicMaterial({ color: 0xffbe0b })
+          );
+          flame.position.set(tx, topY + 0.35, tz);
+          cakeToppingsGroup.add(candle, flame);
+        }
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+    }
+
+    function updateHud() {
+      document.getElementById('score-val').textContent = state.score;
+      document.getElementById('served-val').textContent = state.served;
+      document.getElementById('time-val').textContent = state.timeLeft;
+    }
+
+    document.getElementById('btn-cake').addEventListener('click', () => {
+      state.hasCake = true;
+      state.layers = 1;
+      state.baked = false;
+      rebuildCakeMesh();
+      showToast('تم تجهيز قاعدة كيك جديدة 🎂');
+    });
+
+    document.getElementById('btn-layer').addEventListener('click', () => {
+      if (!state.hasCake) return showToast('ابدأ بقاعدة كيك أولاً!');
+      state.layers = state.layers >= 3 ? 1 : state.layers + 1;
+      rebuildCakeMesh();
+      showToast(`عدد الطبقات الآن: ${state.layers}`);
+    });
+
+    document.getElementById('btn-frost').addEventListener('click', () => {
+      if (!state.hasCake) return showToast('ابدأ بقاعدة كيك أولاً!');
+      state.frostIndex = (state.frostIndex + 1) % FROSTINGS.length;
+      rebuildCakeMesh();
+      showToast(`الكريمة: ${FROSTINGS[state.frostIndex].name}`);
+    });
+
+    document.getElementById('btn-top').addEventListener('click', () => {
+      if (!state.hasCake) return showToast('ابدأ بقاعدة كيك أولاً!');
+      state.topIndex = (state.topIndex + 1) % TOPPINGS.length;
+      rebuildCakeMesh();
+      showToast(`الزينة: ${TOPPINGS[state.topIndex].name}`);
+    });
+
+    document.getElementById('btn-bake').addEventListener('click', () => {
+      if (!state.hasCake) return showToast('لا توجد كيكة للخبز!');
+      state.baked = true;
+      ovenGlow.intensity = 3.2;
+      setTimeout(() => { ovenGlow.intensity = 1.4; }, 450);
+      rebuildCakeMesh();
+      showToast('تم خبز الكيك بنجاح! 🔥');
+    });
+
+    document.getElementById('btn-serve').addEventListener('click', () => {
+      if (!state.hasCake) return showToast('لا توجد كيكة للتسليم!');
+      const matchLayers = state.layers === state.order.layers;
+      const matchFrost = state.frostIndex === state.order.frostIndex;
+      const matchTop = state.topIndex === state.order.topIndex;
+
+      if (matchLayers && matchFrost && matchTop && state.baked) {
+        state.score += 100;
+        state.served += 1;
+        showToast('طلب ممتاز! +100 نقطة 🎉');
+      } else if (matchLayers && matchFrost && matchTop) {
+        state.score += 60;
+        state.served += 1;
+        showToast('تم التسليم! (لو خبزتها كنت ستحصل على +100) +60');
+      } else {
+        state.score = Math.max(0, state.score - 25);
+        showToast('المواصفات لا تطابق الطلب بالكامل! -25');
+      }
+
+      state.layers = 1;
+      state.baked = false;
+      generateOrder();
+      rebuildCakeMesh();
+      updateHud();
+    });
+
+    // Camera Orbit controls
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      camYaw -= (e.clientX - lastX) * 0.008;
+      camPitch = Math.max(0.15, Math.min(1.25, camPitch + (e.clientY - lastY) * 0.008));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    canvas.addEventListener('wheel', (e) => {
+      camDist = Math.max(6.5, Math.min(18, camDist + e.deltaY * 0.006));
+    }, { passive: true });
+
+    // Countdown timer
+    setInterval(() => {
+      if (state.timeLeft > 0) {
+        state.timeLeft -= 1;
+        updateHud();
+      }
+    }, 1000);
+
+    function updateCamera() {
+      const target = new THREE.Vector3(0, 1.8, 0);
+      camera.position.set(
+        target.x + camDist * Math.cos(camPitch) * Math.sin(camYaw),
+        target.y + camDist * Math.sin(camPitch),
+        target.z + camDist * Math.cos(camPitch) * Math.cos(camYaw)
+      );
+      camera.lookAt(target);
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      cakeRoot.rotation.y += dt * 0.45;
+      updateCamera();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    generateOrder();
+    rebuildCakeMesh();
+    updateHud();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
